@@ -2,65 +2,36 @@
 
 ZTZT 是一个基于 modern ztncui 的 ZeroTier 控制器 Docker 镜像，内置现代网页面板。
 
-- 版本：`V1.0.0.0`
-- 镜像：`ztzt:V1.0.0.0`（发布文件为 docker save tar）
+- 当前版本：`V1.0.0.1`
+- 镜像：`ztzt:V1.0.0.1`
 - 平台：`linux/amd64`
 - ZeroTier One：`1.16.2`
 - ztncui：`0.8.14`
 
-## 下载
-
-在 [Releases](https://github.com/yuxinyu6626/ZTZT/releases) 下载：
-
-- `ZTZT-V1.0.0.0.tar.gz`：Docker 镜像 tar
-- `ZTZT-V1.0.0.0.tar.gz.sha256`：镜像 tar 的 SHA-256
-- `install-ztzt.sh`：一键安装脚本
-
-`ZTZT-V1.0.0.0.tar.gz` 的 SHA-256：
-
-```text
-f7883f2040343599b81dd217edbf46468a7d61cd6a326469b311da37f2d5f8b0
-```
-
-## 一键安装
+## 一键安装最新版
 
 要求：Linux x86_64、root 权限、主机支持 TUN/TAP。Docker 未安装时脚本会自动安装。
 
 ```bash
-curl -fsSL https://github.com/yuxinyu6626/ZTZT/releases/download/V1.0.0.0/install-ztzt.sh \
-  | sudo bash -s -- \
-    --image-tar-url https://github.com/yuxinyu6626/ZTZT/releases/download/V1.0.0.0/ZTZT-V1.0.0.0.tar.gz \
-    --tar-sha256 f7883f2040343599b81dd217edbf46468a7d61cd6a326469b311da37f2d5f8b0
+curl -fsSL https://github.com/yuxinyu6626/ZTZT/releases/latest/download/install-ztzt.sh | sudo bash
 ```
 
-也可以先下载脚本，再运行：
+安装过程使用中文提示，并显示下载进度。全新安装会自动生成随机管理员密码，只在安装完成时显示一次；首次登录后必须修改密码。
+
+## 指定版本安装
 
 ```bash
-curl -fsSL https://github.com/yuxinyu6626/ZTZT/releases/download/V1.0.0.0/install-ztzt.sh -o /tmp/install-ztzt.sh
-sudo bash /tmp/install-ztzt.sh \
-  --image-tar-url https://github.com/yuxinyu6626/ZTZT/releases/download/V1.0.0.0/ZTZT-V1.0.0.0.tar.gz \
-  --tar-sha256 f7883f2040343599b81dd217edbf46468a7d61cd6a326469b311da37f2d5f8b0
+# 安装 V1.0.0.1
+curl -fsSL https://github.com/yuxinyu6626/ZTZT/releases/download/V1.0.0.1/install-ztzt.sh | sudo bash
 ```
 
-### 离线安装
-
-如果镜像 tar 已在本机：
+也可以使用 `--last`、`--latest` 或直接写 `last` 安装最新版：
 
 ```bash
-sudo bash install-ztzt.sh --image-tar /path/to/ZTZT-V1.0.0.0.tar.gz
+curl -fsSL https://github.com/yuxinyu6626/ZTZT/releases/latest/download/install-ztzt.sh | sudo bash -s -- --last
 ```
 
-### 保留数据升级
-
-```bash
-curl -fsSL https://github.com/yuxinyu6626/ZTZT/releases/download/V1.0.0.0/install-ztzt.sh -o /tmp/install-ztzt.sh
-sudo bash /tmp/install-ztzt.sh \
-  --image-tar-url https://github.com/yuxinyu6626/ZTZT/releases/download/V1.0.0.0/ZTZT-V1.0.0.0.tar.gz \
-  --tar-sha256 f7883f2040343599b81dd217edbf46468a7d61cd6a326469b311da37f2d5f8b0 \
-  --upgrade
-```
-
-### 默认配置
+## 默认配置
 
 - 面板：`http://<服务器IP>:3443/modern/`
 - 数据目录：`/opt/ztzt`
@@ -68,23 +39,75 @@ sudo bash /tmp/install-ztzt.sh \
 - 面板端口：`3443/TCP`
 - ZeroTier 端口：`9994/UDP`
 
-首次安装后默认管理员为 `admin` / `admin`，首次登录会强制要求修改密码。已存在数据时升级不会重置密码。
+服务器防火墙/云安全组需要放行 `TCP 3443` 和 `UDP 9994`。**不要对公网放行 TCP 9994**。
+
+面板默认使用 HTTP，HTTPS 请自行通过 Nginx/Caddy 反向代理并配置证书。
+
+## 管理命令
+
+首次安装完成后会自动安装 `/usr/local/bin/ztzt`：
+
+```bash
+sudo ztzt install                 # 安装/重新安装
+sudo ztzt install --last          # 安装最新版
+sudo ztzt upgrade                 # 升级到最新版（保留数据）
+sudo ztzt upgrade V1.0.0.1        # 升级/切换到指定版本
+sudo ztzt upgrade --last          # 升级到最新版
+sudo ztzt reset-password          # 重置 admin 密码为新的随机密码
+sudo ztzt uninstall               # 卸载容器（默认保留数据和命令）
+sudo ztzt uninstall --purge       # 卸载并删除数据、管理命令和配置
+sudo ztzt version                 # 显示版本
+```
+
+- `reset-password`：生成新的随机密码并只显示一次，旧密码立即失效，所有已登录会话退出，首次登录后强制改密。
+- `upgrade` 和卸载默认保留 `/opt/ztzt` 数据目录。
+- `uninstall --purge` 会删除数据目录、管理命令和 `/etc/ztzt` 配置，需要额外输入 `PURGE` 确认。
+- 配置保存在 `/etc/ztzt/ztzt.conf`（仅 root 可读）。
+
+## 离线安装
+
+```bash
+sudo bash install-ztzt.sh --image-tar /path/to/ZTZT-V1.0.0.1.tar.gz
+```
+
+从 URL 下载镜像 tar：
+
+```bash
+sudo bash install-ztzt.sh \
+  --image-tar-url https://example.com/ZTZT-V1.0.0.1.tar.gz \
+  --tar-sha256 <SHA256>
+```
+
+## 自定义端口
+
+```bash
+sudo bash install-ztzt.sh \
+  --data-dir /tmp/ztzt-installer-test \
+  --container-name ztzt-installer-test \
+  --http-port 3447 \
+  --zt-port 9996 \
+  --image-tar /path/to/ZTZT-V1.0.0.1.tar.gz
+```
 
 ## 安全提示
 
-- 面板默认使用 HTTP，请在生产环境配置 HTTPS，或至少限制访问来源 IP。
-- 防火墙/安全组只需放行面板 TCP 端口和 ZeroTier UDP 端口。
-- **不要对公网放行 ZeroTier 的 TCP 端口**（本机控制 API）。
-- 默认凭据仅用于首次安装和受控测试，请首次登录后立即修改为强密码。
-- 请勿在公共聊天、截图或文档中记录你的管理员密码或服务器密钥。
+- 面板默认使用 HTTP，生产环境请配置 HTTPS 或限制访问来源 IP。
+- 防火墙/安全组只放行面板 TCP 端口和 ZeroTier UDP 端口。
+- 不要对公网放行 ZeroTier 的 TCP 端口（本机控制 API）。
+- 初始密码随机生成，只显示一次；请首次登录后立即改为自己的强密码。
+- 不要在公共聊天、截图或文档中记录管理员密码、SSH 密码或服务器密钥。
 
 ## 版本
 
+### V1.0.0.1
+
+- 全新安装改为随机初始密码，安装时显示一次，首次登录强制改密。
+- 不生成明文初始化密码文件，旧版本遗留文件会删除并排除出备份。
+- 安装器新增中文下载进度，隐藏 `apt-get` 默认输出，统一中文提示。
+- 支持通过 `releases/latest` 安装最新版；支持 `--last` / `--latest`。
+- 安装完成后自动提供 `ztzt` 管理命令，集成安装、升级、重置密码、卸载。
+- 默认数据目录 `/opt/ztzt`，默认容器名 `ztzt`，支持一键函数 `sudo ztzt upgrade` 等常用操作。
+
 ### V1.0.0.0
 
-- 首个发布版本，基于 `modern43` 镜像重新打标签为 `ztzt:V1.0.0.0`。
-- 首次安装使用 `admin` / `admin` 并强制首次登录改密。
-- 不生成明文初始化密码文件，旧版本遗留文件会删除并排除出备份。
-- 支持控制器备份/恢复，恢复前自动快照，失败自动回滚。
-- 密码只要求非空、最长 160 位。
-- 默认容器名 `ztzt`，默认数据目录 `/opt/ztzt`。
+- 初始发布版本：ZTZT 镜像、GitHub Releases 托管、备份/恢复、强制首次改密、默认容器名 `ztzt`。
