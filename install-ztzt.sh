@@ -120,7 +120,7 @@ usage() {
   sudo ztzt upgrade [版本号|latest]              升级到最新版或指定版本
   sudo ztzt upgrade --last                       升级到 GitHub 最新版
   sudo ztzt reset-password                       重置管理员密码
-  sudo ztzt uninstall [--purge]                  卸载容器（默认保留数据）
+  sudo ztzt uninstall [--purge]                  卸载容器和镜像（默认保留数据）
   sudo ztzt version                              显示版本
 
 首次在空白服务器上安装：
@@ -499,6 +499,7 @@ write_config_file() {
     printf 'HTTP_PORT=%q\n' "$HTTP_PORT"
     printf 'ZT_PORT=%q\n' "$ZT_PORT"
     printf 'TZ_NAME=%q\n' "$TZ_NAME"
+    printf 'IMAGE_NAME=%q\n' "${IMAGE:-}"
   } > "$CONFIG_FILE"
   chmod 600 "$CONFIG_FILE"
 }
@@ -881,18 +882,23 @@ NODEJS
 
 do_uninstall() {
   local container_exists=0
+  local image_name=""
   if command -v docker >/dev/null 2>&1 && docker container inspect "$CONTAINER_NAME" >/dev/null 2>&1; then
     container_exists=1
+    image_name="$(docker inspect -f '{{.Config.Image}}' "$CONTAINER_NAME" 2>/dev/null || true)"
+  fi
+  if [ -z "$image_name" ]; then
+    image_name="${IMAGE_NAME:-ztzt:${VERSION}}"
   fi
 
   if [ "$PURGE" -eq 1 ]; then
     mgr_log "即将彻底卸载 ZTZT："
-    printf '  删除容器：%s\n  删除数据目录：%s\n  删除管理命令：%s\n\n' \
-      "$CONTAINER_NAME" "$DATA_DIR" "$MANAGER_PATH"
+    printf '  删除容器：%s\n  删除镜像：%s\n  删除数据目录：%s\n  删除管理命令：%s\n\n' \
+      "$CONTAINER_NAME" "$image_name" "$DATA_DIR" "$MANAGER_PATH"
   else
     mgr_log "即将卸载 ZTZT："
-    printf '  删除容器：%s\n  保留数据目录：%s\n  保留管理命令：%s\n\n' \
-      "$CONTAINER_NAME" "$DATA_DIR" "$MANAGER_PATH"
+    printf '  删除容器：%s\n  删除镜像：%s\n  保留数据目录：%s\n  保留管理命令：%s\n\n' \
+      "$CONTAINER_NAME" "$image_name" "$DATA_DIR" "$MANAGER_PATH"
   fi
 
   local answer
@@ -910,6 +916,18 @@ do_uninstall() {
     mgr_log "容器 $CONTAINER_NAME 已删除。"
   else
     mgr_log "容器 $CONTAINER_NAME 不存在。"
+  fi
+
+  if [ -n "$image_name" ] && command -v docker >/dev/null 2>&1; then
+    if docker image inspect "$image_name" >/dev/null 2>&1; then
+      if docker rmi "$image_name" >/dev/null 2>&1; then
+        mgr_log "镜像 $image_name 已删除。"
+      else
+        mgr_log "镜像 $image_name 未删除（可能正被其他容器使用）。"
+      fi
+    else
+      mgr_log "未找到镜像 $image_name，已跳过。"
+    fi
   fi
 
   if [ "$PURGE" -eq 1 ]; then
