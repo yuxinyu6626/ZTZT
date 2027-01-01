@@ -14,15 +14,15 @@
 set -Eeuo pipefail
 umask 077
 
-VERSION="V1.0.0.1"
+VERSION="V1.0.0.2"
 REPO="yuxinyu6626/ZTZT"
 GITHUB_BASE="https://github.com/${REPO}"
 RELEASE_BASE_URL="${GITHUB_BASE}/releases/download/${VERSION}"
 LATEST_DOWNLOAD_URL="${GITHUB_BASE}/releases/latest/download"
 TAR_NAME="ZTZT-${VERSION}.tar.gz"
 DEFAULT_TAR_URL="${RELEASE_BASE_URL}/${TAR_NAME}"
-DEFAULT_TAR_SHA256="8e30e6f9dc6069eb7d8c7b6d546dce01b2c1d624eb5e61df00311b06a718353f"
-DEFAULT_TAR_SIZE="45004865"
+DEFAULT_TAR_SHA256="7030ebc40ce36855ff9ef512e688ec84fd4594b9488d336faf2b177f6aecfe9b"
+DEFAULT_TAR_SIZE="45084554"
 
 # Third-party GitHub download mirrors. The downloaded tar is always verified
 # against DEFAULT_TAR_SHA256 before installation.
@@ -145,8 +145,8 @@ usage() {
 
 示例：
   sudo ztzt upgrade
-  sudo ztzt upgrade V1.0.0.1
-  sudo ztzt install --image-tar /path/to/ZTZT-V1.0.0.1.tar.gz
+  sudo ztzt upgrade V1.0.0.2
+  sudo ztzt install --image-tar /path/to/ZTZT-V1.0.0.2.tar.gz
   sudo ztzt reset-password
   sudo ztzt uninstall
   sudo ztzt uninstall --purge
