@@ -18,6 +18,17 @@ curl -fsSL https://github.com/yuxinyu6626/ZTZT/releases/latest/download/install-
 
 安装过程使用中文提示，并显示下载进度。全新安装会自动生成随机管理员密码，只在安装完成时显示一次；首次登录后必须修改密码。
 
+下载镜像前，安装器会自动测试以下源的速度并选择最快的：
+
+- GitHub 直连
+- `gh-proxy.com`
+- `ghproxy.net`
+- `ghfast.top`
+
+第三方镜像仅用于下载公开的镜像 tar，下载后始终强制校验 SHA-256，校验失败会自动换下一个源。加 `--no-mirror` 可禁用第三方镜像，只使用 GitHub 直连。
+
+镜像 tar 下载不再设置总时长限制；只保留连接超时和断流检测（连续 180 秒低于 1 KB/s 时切换源）。
+
 ## 指定版本安装
 
 ```bash
