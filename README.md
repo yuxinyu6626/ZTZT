@@ -120,7 +120,9 @@ sudo bash install-ztzt.sh \
 - 性能数据通过管理员接口 `/modern/api/system/stats` 读取运行容器所在服务器。
 - 移除主页右上角“查看网络列表”按钮。
 - 侧边栏底部显示面板版本号 `ZTZT V1.0.0.2`。
+- 面板版本号显示在“最后更新”时间上方。
 - 品牌名称和页面标题由 `ZEROTIER` 改为 `ZTZT`。
+- 修复安装脚本清理逻辑，避免 `ztzt version`、`--help` 等只读命令误删管理员密码文件。
 - 添加黄色闪电品牌 favicon（`favicon.ico`、`favicon.svg`）和 `apple-touch-icon.png`，浏览器标签页和书签会显示站点图标。
 - 镜像 tar：`ZTZT-V1.0.0.2.tar.gz`。
 
