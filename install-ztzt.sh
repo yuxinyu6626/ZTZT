@@ -21,8 +21,8 @@ RELEASE_BASE_URL="${GITHUB_BASE}/releases/download/${VERSION}"
 LATEST_DOWNLOAD_URL="${GITHUB_BASE}/releases/latest/download"
 TAR_NAME="ZTZT-${VERSION}.tar.gz"
 DEFAULT_TAR_URL="${RELEASE_BASE_URL}/${TAR_NAME}"
-DEFAULT_TAR_SHA256="7030ebc40ce36855ff9ef512e688ec84fd4594b9488d336faf2b177f6aecfe9b"
-DEFAULT_TAR_SIZE="45084554"
+DEFAULT_TAR_SHA256="6eeda767fa2498b34a5eac6c500849c9c1f2f6deffda717120ac9102183ac147"
+DEFAULT_TAR_SIZE="45083068"
 
 # Third-party GitHub download mirrors. The downloaded tar is always verified
 # against DEFAULT_TAR_SHA256 before installation.
@@ -72,6 +72,7 @@ EXTRA_ARGS=()
 STARTED_CONTAINER=0
 INSTALL_COMMITTED=0
 PASSWD_PREEXISTED=0
+PASSWD_CREATED=0
 MANAGER_INSTALLED=0
 TEMP_TAR=""
 TARGET_INSTALLER_TMP=""
@@ -92,7 +93,7 @@ cleanup() {
   if [ "${STARTED_CONTAINER:-0}" -eq 1 ] && [ "${INSTALL_COMMITTED:-0}" -ne 1 ]; then
     docker rm -f "$CONTAINER_NAME" >/dev/null 2>&1
   fi
-  if [ "${ACTION:-}" = "install" ] && [ "${INSTALL_COMMITTED:-0}" -ne 1 ] && [ "${PASSWD_PREEXISTED:-0}" -eq 0 ] && [ -n "${DATA_DIR:-}" ]; then
+  if [ "${ACTION:-}" = "install" ] && [ "${INSTALL_COMMITTED:-0}" -ne 1 ] && [ "${PASSWD_CREATED:-0}" -eq 1 ] && [ -n "${DATA_DIR:-}" ]; then
     rm -f -- "$DATA_DIR/etc/passwd" 2>/dev/null
   fi
   [ -n "${TEMP_TAR:-}" ] && rm -f -- "$TEMP_TAR"
@@ -781,6 +782,7 @@ do_install() {
 
   if [ "$PASSWD_PREEXISTED" -eq 0 ]; then
     INITIAL_PASSWORD="$(generate_password)"
+    PASSWD_CREATED=1
     BOOTSTRAP_SECRET_FILE="$DATA_DIR/.bootstrap/initial-admin-password"
     printf '%s' "$INITIAL_PASSWORD" > "$BOOTSTRAP_SECRET_FILE"
     chmod 600 "$BOOTSTRAP_SECRET_FILE"
