@@ -2,8 +2,8 @@
 
 ZTZT 是一个基于 modern ztncui 的 ZeroTier 控制器 Docker 镜像，内置现代网页面板。
 
-- 当前版本：`V1.0.0.1`
-- 镜像：`ztzt:V1.0.0.1`
+- 当前版本：`V1.0.0.2`
+- 镜像：`ztzt:V1.0.0.2`
 - 平台：`linux/amd64`
 - ZeroTier One：`1.16.2`
 - ztncui：`0.8.14`
@@ -34,8 +34,8 @@ curl -fsSL https://github.com/yuxinyu6626/ZTZT/releases/latest/download/install-
 ## 指定版本安装
 
 ```bash
-# 安装 V1.0.0.1
-curl -fsSL https://github.com/yuxinyu6626/ZTZT/releases/download/V1.0.0.1/install-ztzt.sh | sudo bash
+# 安装 V1.0.0.2
+curl -fsSL https://github.com/yuxinyu6626/ZTZT/releases/download/V1.0.0.2/install-ztzt.sh | sudo bash
 ```
 
 也可以使用 `--last`、`--latest` 或直接写 `last` 安装最新版：
@@ -64,7 +64,7 @@ curl -fsSL https://github.com/yuxinyu6626/ZTZT/releases/latest/download/install-
 sudo ztzt install                 # 安装/重新安装
 sudo ztzt install --last          # 安装最新版
 sudo ztzt upgrade                 # 升级到最新版（保留数据）
-sudo ztzt upgrade V1.0.0.1        # 升级/切换到指定版本
+sudo ztzt upgrade V1.0.0.2        # 升级/切换到指定版本
 sudo ztzt upgrade --last          # 升级到最新版
 sudo ztzt reset-password          # 重置 admin 密码为新的随机密码
 sudo ztzt uninstall               # 卸载容器和当前镜像（保留数据和命令）
@@ -82,14 +82,14 @@ sudo ztzt version                 # 显示版本
 ## 离线安装
 
 ```bash
-sudo bash install-ztzt.sh --image-tar /path/to/ZTZT-V1.0.0.1.tar.gz
+sudo bash install-ztzt.sh --image-tar /path/to/ZTZT-V1.0.0.2.tar.gz
 ```
 
 从 URL 下载镜像 tar：
 
 ```bash
 sudo bash install-ztzt.sh \
-  --image-tar-url https://example.com/ZTZT-V1.0.0.1.tar.gz \
+  --image-tar-url https://example.com/ZTZT-V1.0.0.2.tar.gz \
   --tar-sha256 <SHA256>
 ```
 
@@ -101,7 +101,7 @@ sudo bash install-ztzt.sh \
   --container-name ztzt-installer-test \
   --http-port 3447 \
   --zt-port 9996 \
-  --image-tar /path/to/ZTZT-V1.0.0.1.tar.gz
+  --image-tar /path/to/ZTZT-V1.0.0.2.tar.gz
 ```
 
 ## 安全提示
@@ -113,6 +113,16 @@ sudo bash install-ztzt.sh \
 - 不要在公共聊天、截图或文档中记录管理员密码、SSH 密码或服务器密钥。
 
 ## 版本
+
+### V1.0.0.2
+
+- 新增主页“服务器性能”仪表盘：CPU 使用率、内存使用率、磁盘使用率、系统负载和运行时间，每 5 秒自动刷新。
+- 性能数据通过管理员接口 `/modern/api/system/stats` 读取运行容器所在服务器。
+- 移除主页右上角“查看网络列表”按钮。
+- 侧边栏底部显示面板版本号 `ZTZT V1.0.0.2`。
+- 品牌名称和页面标题由 `ZEROTIER` 改为 `ZTZT`。
+- 添加黄色闪电品牌 favicon（`favicon.ico`、`favicon.svg`）和 `apple-touch-icon.png`，浏览器标签页和书签会显示站点图标。
+- 镜像 tar：`ZTZT-V1.0.0.2.tar.gz`。
 
 ### V1.0.0.1
 
