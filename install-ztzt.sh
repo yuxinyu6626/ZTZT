@@ -21,8 +21,8 @@ RELEASE_BASE_URL="${GITHUB_BASE}/releases/download/${VERSION}"
 LATEST_DOWNLOAD_URL="${GITHUB_BASE}/releases/latest/download"
 TAR_NAME="ZTZT-${VERSION}.tar.gz"
 DEFAULT_TAR_URL="${RELEASE_BASE_URL}/${TAR_NAME}"
-DEFAULT_TAR_SHA256="6eeda767fa2498b34a5eac6c500849c9c1f2f6deffda717120ac9102183ac147"
-DEFAULT_TAR_SIZE="45083068"
+DEFAULT_TAR_SHA256="371d446daad8c4951df4cf84fb986b107ae51e66f4cef97d14a294c654da6d1a"
+DEFAULT_TAR_SIZE="45085059"
 
 # Third-party GitHub download mirrors. The downloaded tar is always verified
 # against DEFAULT_TAR_SHA256 before installation.
