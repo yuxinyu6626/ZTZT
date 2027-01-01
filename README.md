@@ -25,9 +25,11 @@ curl -fsSL https://github.com/yuxinyu6626/ZTZT/releases/latest/download/install-
 - `ghproxy.net`
 - `ghfast.top`
 
-第三方镜像仅用于下载公开的镜像 tar，下载后始终强制校验 SHA-256，校验失败会自动换下一个源。加 `--no-mirror` 可禁用第三方镜像，只使用 GitHub 直连。
+第三方镜像仅用于下载公开的安装脚本和镜像 tar。镜像 tar 下载后始终强制校验内置的 SHA-256，校验失败会自动换下一个源；安装脚本会优先使用 GitHub Release 提供的 `install-ztzt.sh.sha256` 进行校验。加 `--no-mirror` 可禁用第三方镜像，只使用 GitHub 直连。
 
 镜像 tar 下载不再设置总时长限制；只保留连接超时和断流检测（连续 180 秒低于 1 KB/s 时切换源）。
+
+通过管道执行安装脚本时，管理命令 `/usr/local/bin/ztzt` 的补装下载，以及 `ztzt upgrade` 获取新版安装脚本时，也会使用同样的自动测速和失败切换；不再只直连 GitHub。
 
 ## 指定版本安装
 
@@ -74,6 +76,7 @@ sudo ztzt version                 # 显示版本
 - `sudo ztzt uninstall` 和 `--purge` 都会删除当前容器及当前安装使用的 ZTZT 镜像；Docker 本身不会被卸载。
 - 默认卸载保留 `/opt/ztzt` 数据目录和 `/usr/local/bin/ztzt` 管理命令。
 - `uninstall --purge` 还会删除数据目录、管理命令和 `/etc/ztzt` 配置，需要额外输入 `PURGE` 确认。
+- 如果管理命令因网络问题未能安装，可直接重新运行安装命令（脚本会自动补装）；也可在服务器上下载 `install-ztzt.sh` 后执行 `sudo install -m 755 install-ztzt.sh /usr/local/bin/ztzt`。
 - 配置保存在 `/etc/ztzt/ztzt.conf`（仅 root 可读）。
 
 ## 离线安装
@@ -118,6 +121,7 @@ sudo bash install-ztzt.sh \
 - 安装器新增中文下载进度，隐藏 `apt-get` 默认输出，统一中文提示。
 - 支持通过 `releases/latest` 安装最新版；支持 `--last` / `--latest`。
 - 安装完成后自动提供 `ztzt` 管理命令，集成安装、升级、重置密码、卸载。
+- 修复管道安装时管理命令下载失败的问题；管理脚本补装和 `ztzt upgrade` 均自动测速并切换下载源。
 - 默认数据目录 `/opt/ztzt`，默认容器名 `ztzt`，支持一键函数 `sudo ztzt upgrade` 等常用操作。
 
 ### V1.0.0.0
