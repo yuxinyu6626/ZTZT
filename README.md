@@ -65,14 +65,15 @@ sudo ztzt upgrade                 # 升级到最新版（保留数据）
 sudo ztzt upgrade V1.0.0.1        # 升级/切换到指定版本
 sudo ztzt upgrade --last          # 升级到最新版
 sudo ztzt reset-password          # 重置 admin 密码为新的随机密码
-sudo ztzt uninstall               # 卸载容器（默认保留数据和命令）
+sudo ztzt uninstall               # 卸载容器和当前镜像（保留数据和命令）
 sudo ztzt uninstall --purge       # 卸载并删除数据、管理命令和配置
 sudo ztzt version                 # 显示版本
 ```
 
 - `reset-password`：生成新的随机密码并只显示一次，旧密码立即失效，所有已登录会话退出，首次登录后强制改密。
-- `upgrade` 和卸载默认保留 `/opt/ztzt` 数据目录。
-- `uninstall --purge` 会删除数据目录、管理命令和 `/etc/ztzt` 配置，需要额外输入 `PURGE` 确认。
+- `sudo ztzt uninstall` 和 `--purge` 都会删除当前容器及当前安装使用的 ZTZT 镜像；Docker 本身不会被卸载。
+- 默认卸载保留 `/opt/ztzt` 数据目录和 `/usr/local/bin/ztzt` 管理命令。
+- `uninstall --purge` 还会删除数据目录、管理命令和 `/etc/ztzt` 配置，需要额外输入 `PURGE` 确认。
 - 配置保存在 `/etc/ztzt/ztzt.conf`（仅 root 可读）。
 
 ## 离线安装
