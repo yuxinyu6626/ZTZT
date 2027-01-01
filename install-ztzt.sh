@@ -24,6 +24,14 @@ DEFAULT_TAR_URL="${RELEASE_BASE_URL}/${TAR_NAME}"
 DEFAULT_TAR_SHA256="8e30e6f9dc6069eb7d8c7b6d546dce01b2c1d624eb5e61df00311b06a718353f"
 DEFAULT_TAR_SIZE="45004865"
 
+# Third-party GitHub download mirrors. The downloaded tar is always verified
+# against DEFAULT_TAR_SHA256 before installation.
+MIRROR_PREFIXES=(
+  "https://gh-proxy.com/"
+  "https://ghproxy.net/"
+  "https://ghfast.top/"
+)
+
 MANAGER_PATH="/usr/local/bin/ztzt"
 CONFIG_DIR="/etc/ztzt"
 CONFIG_FILE="/etc/ztzt/ztzt.conf"
@@ -55,6 +63,7 @@ ACTION="install"
 LATEST=0
 UPGRADE=0
 NO_PULL=0
+NO_MIRROR=0
 PURGE=0
 ASSUME_YES=0
 TARGET_VERSION=""
@@ -70,6 +79,7 @@ CURL_PID=""
 BOOTSTRAP_SECRET_FILE=""
 INITIAL_PASSWORD=""
 APT_LOG_READY=0
+SOURCE_LIST=""
 
 cleanup() {
   set +e
@@ -123,6 +133,7 @@ usage() {
   --image-tar-url URL    从 URL 下载镜像 tar
   --tar-sha256 HEX       校验镜像 tar 的 SHA-256
   --no-pull              不执行 docker pull（镜像已在本机时）
+  --no-mirror            不使用第三方下载镜像，只直连 GitHub
   --data-dir PATH        数据目录，默认 /opt/ztzt
   --container-name NAME  容器名，默认 ztzt
   --http-port PORT       面板 HTTP 端口，默认 3443
@@ -312,9 +323,11 @@ print_progress() {
     for ((i=0; i<filled; i++)); do bar="${bar}#"; done
     for ((i=filled; i<24; i++)); do bar="${bar}-"; done
     local remaining=$(( total - size ))
-    local eta=0
-    [ "$bps" -gt 0 ] && eta=$(( remaining / bps ))
-    line=$(printf '[%s] %3d%% | %s/%s | %s | 剩余 %s' "$bar" "$pct" "$(format_mb_number "$size")" "$(format_mb "$total")" "$(format_rate "$bps")" "$(format_eta "$eta")")
+    local eta_text="--"
+    if [ "$bps" -gt 0 ]; then
+      eta_text="$(format_eta $(( remaining / bps )))"
+    fi
+    line=$(printf '[%s] %3d%% | %s/%s | %s | 剩余 %s' "$bar" "$pct" "$(format_mb_number "$size")" "$(format_mb "$total")" "$(format_rate "$bps")" "$eta_text")
   else
     line=$(printf '已下载 %s | %s' "$(format_mb "$size")" "$(format_rate "$bps")")
   fi
@@ -336,7 +349,9 @@ download_with_progress() {
   errfile="$(mktemp "${TMPDIR:-/tmp}/ztzt-curl.XXXXXX.log")"
   [ -t 1 ] && is_tty=1
 
-  curl -fsSL --retry 3 --connect-timeout 15 --max-time 600 "$url" -o "$dest" 2>"$errfile" &
+  # No total download timeout. A stalled transfer (below 1 KB/s for 180 s) is
+  # aborted so the caller can switch to the next source.
+  curl -fsSL --retry 3 --connect-timeout 15 --speed-time 180 --speed-limit 1024 "$url" -o "$dest" 2>"$errfile" &
   CURL_PID=$!
 
   start_time=$(date +%s)
@@ -371,7 +386,11 @@ download_with_progress() {
   if [ "$rc" -ne 0 ]; then
     err="$(tail -n 1 "$errfile" 2>/dev/null || true)"
     rm -f "$errfile"
-    die "镜像下载失败${err:+：$err}"
+    if [ "$is_tty" -eq 1 ]; then
+      printf '\n'
+    fi
+    warn "下载失败${err:+：$err}"
+    return 1
   fi
   rm -f "$errfile"
 
@@ -395,6 +414,65 @@ verify_tar_sha() {
   actual="$(sha256sum "$file" | awk '{print $1}')"
   [ "$actual" = "$expected" ] || \
     die "镜像 tar SHA-256 校验失败：期望 $expected，实际 $actual"
+}
+
+tar_sha_matches() {
+  local file="$1" expected="$2" actual
+  expected="$(printf '%s' "$expected" | tr 'A-F' 'a-f')"
+  case "$expected" in
+    ''|*[!0-9a-f]*) return 1 ;;
+  esac
+  [ "${#expected}" -eq 64 ] || return 1
+  actual="$(sha256sum "$file" 2>/dev/null | awk '{print $1}')"
+  [ "$actual" = "$expected" ]
+}
+
+url_speed_test() {
+  local url="$1" result code rest bytes speed
+  result="$(curl -sS -L --connect-timeout 3 --max-time 5 -r 0-262143 -o /dev/null \
+    -w '%{http_code} %{size_download} %{speed_download}' "$url" 2>/dev/null || true)"
+  code="${result%% *}"
+  rest="${result#* }"
+  bytes="${rest%% *}"
+  speed="${rest#* }"
+  bytes="${bytes%%.*}"
+  speed="${speed%%.*}"
+  case "$code" in
+    200|206) ;;
+    *) return 1 ;;
+  esac
+  [ "${bytes:-0}" -gt 0 ] || return 1
+  printf '%s' "${speed:-0}"
+}
+
+test_sources() {
+  local base="$1"
+  local -a labels=("GitHub 直连")
+  local -a urls=("$base")
+  local prefix host i speed out=""
+  if [ "$NO_MIRROR" -eq 0 ]; then
+    for prefix in "${MIRROR_PREFIXES[@]}"; do
+      host="${prefix#https://}"
+      host="${host%/}"
+      labels+=("$host")
+      urls+=("${prefix}${base}")
+    done
+  fi
+  note "正在测试下载源速度（含第三方镜像，下载后校验 SHA-256）..."
+  for i in "${!labels[@]}"; do
+    if speed="$(url_speed_test "${urls[$i]}")"; then
+      out+="${speed}"$'\t'"${labels[$i]}"$'\t'"${urls[$i]}"$'\n'
+    fi
+  done
+  if [ -z "$out" ]; then
+    SOURCE_LIST=""
+    return 1
+  fi
+  SOURCE_LIST="$(printf '%s' "$out" | sort -t $'\t' -k1,1nr)"
+  while IFS=$'\t' read -r speed label url; do
+    [ -n "$label" ] || continue
+    printf '      %s：%s\n' "$label" "$(format_rate "$speed")"
+  done <<< "$SOURCE_LIST"
 }
 
 wait_for_panel() {
@@ -431,7 +509,7 @@ install_manager_command() {
   if [ -n "$src" ] && [ -f "$src" ] && [ -r "$src" ] && head -n 1 "$src" 2>/dev/null | grep -q '^#!'; then
     cp -- "$src" "$tmp" || { rm -f "$tmp"; return 1; }
   else
-    if ! curl -fsSL --retry 3 --connect-timeout 15 --max-time 120 \
+    if ! curl -fsSL --retry 3 --connect-timeout 15 \
       "${RELEASE_BASE_URL}/install-ztzt.sh" -o "$tmp"; then
       rm -f "$tmp"
       return 1
@@ -464,7 +542,7 @@ run_external_installer() {
   fi
   TARGET_INSTALLER_TMP="$(mktemp "${TMPDIR:-/tmp}/ztzt-installer.XXXXXX.sh")"
   mgr_log "正在获取 ${target} 版安装脚本..."
-  if ! curl -fsSL --retry 3 --connect-timeout 15 --max-time 120 "$url" -o "$TARGET_INSTALLER_TMP"; then
+  if ! curl -fsSL --retry 3 --connect-timeout 15 "$url" -o "$TARGET_INSTALLER_TMP"; then
     die "无法获取 ${target} 版安装脚本，请检查网络或版本号"
   fi
   [ -s "$TARGET_INSTALLER_TMP" ] || die "下载的安装脚本为空"
@@ -547,7 +625,9 @@ do_install() {
       warn "未提供 --tar-sha256，将跳过完整性校验"
     fi
     TEMP_TAR="$(mktemp "${TMPDIR:-/tmp}/ztzt-image.XXXXXX.tar.gz")"
-    download_with_progress "$IMAGE_TAR_URL" "$TEMP_TAR" "$download_size"
+    if ! download_with_progress "$IMAGE_TAR_URL" "$TEMP_TAR" "$download_size"; then
+      die "镜像下载失败"
+    fi
     IMAGE_TAR="$TEMP_TAR"
   elif [ -n "$IMAGE" ]; then
     note "来源：本机镜像/镜像仓库"
@@ -562,13 +642,45 @@ do_install() {
       note "跳过拉取（--no-pull）"
     fi
   else
-    IMAGE_TAR_URL="$DEFAULT_TAR_URL"
     IMAGE_TAR_SHA256="$DEFAULT_TAR_SHA256"
     download_size="$DEFAULT_TAR_SIZE"
     note "版本：ZTZT-${VERSION}"
     note "大小：$(format_mb "$DEFAULT_TAR_SIZE")"
     TEMP_TAR="$(mktemp "${TMPDIR:-/tmp}/ztzt-image.XXXXXX.tar.gz")"
-    download_with_progress "$IMAGE_TAR_URL" "$TEMP_TAR" "$DEFAULT_TAR_SIZE"
+    local auto_ok=0
+    if [ "$NO_MIRROR" -eq 1 ]; then
+      note "下载源：GitHub 直连（已禁用自动镜像）"
+      if download_with_progress "$DEFAULT_TAR_URL" "$TEMP_TAR" "$DEFAULT_TAR_SIZE" && \
+         tar_sha_matches "$TEMP_TAR" "$DEFAULT_TAR_SHA256"; then
+        auto_ok=1
+      fi
+    else
+      if test_sources "$DEFAULT_TAR_URL"; then
+        local speed label url
+        while IFS=$'\t' read -r speed label url; do
+          [ -n "$url" ] || continue
+          note "使用下载源：$label"
+          rm -f "$TEMP_TAR"
+          if download_with_progress "$url" "$TEMP_TAR" "$DEFAULT_TAR_SIZE" && \
+             tar_sha_matches "$TEMP_TAR" "$DEFAULT_TAR_SHA256"; then
+            auto_ok=1
+            break
+          fi
+          warn "下载源 $label 失败或 SHA-256 校验不通过，切换下一个源..."
+        done <<< "$SOURCE_LIST"
+      else
+        warn "下载源测速失败，回退 GitHub 直连"
+      fi
+      if [ "$auto_ok" -ne 1 ]; then
+        note "使用下载源：GitHub 直连"
+        rm -f "$TEMP_TAR"
+        if download_with_progress "$DEFAULT_TAR_URL" "$TEMP_TAR" "$DEFAULT_TAR_SIZE" && \
+           tar_sha_matches "$TEMP_TAR" "$DEFAULT_TAR_SHA256"; then
+          auto_ok=1
+        fi
+      fi
+    fi
+    [ "$auto_ok" -eq 1 ] || die "所有下载源均失败"
     IMAGE_TAR="$TEMP_TAR"
   fi
 
@@ -851,6 +963,7 @@ while [ $# -gt 0 ]; do
     --purge) PURGE=1; shift ;;
     --yes|-y) ASSUME_YES=1; shift ;;
     --no-pull) NO_PULL=1; EXTRA_ARGS+=(--no-pull); shift ;;
+    --no-mirror) NO_MIRROR=1; EXTRA_ARGS+=(--no-mirror); shift ;;
     --image)
       [ $# -ge 2 ] || die "--image 需要一个值"
       IMAGE="$2"; EXTRA_ARGS+=(--image "$2"); shift 2 ;;
