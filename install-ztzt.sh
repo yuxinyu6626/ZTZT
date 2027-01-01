@@ -447,6 +447,7 @@ url_speed_test() {
 
 test_sources() {
   local base="$1"
+  local message="${2:-正在测试下载源速度（含第三方镜像，下载后校验 SHA-256）...}"
   local -a labels=("GitHub 直连")
   local -a urls=("$base")
   local prefix host i speed out=""
@@ -458,7 +459,7 @@ test_sources() {
       urls+=("${prefix}${base}")
     done
   fi
-  note "正在测试下载源速度（含第三方镜像，下载后校验 SHA-256）..."
+  note "$message"
   for i in "${!labels[@]}"; do
     if speed="$(url_speed_test "${urls[$i]}")"; then
       out+="${speed}"$'\t'"${labels[$i]}"$'\t'"${urls[$i]}"$'\n'
@@ -473,6 +474,52 @@ test_sources() {
     [ -n "$label" ] || continue
     printf '      %s：%s\n' "$label" "$(format_rate "$speed")"
   done <<< "$SOURCE_LIST"
+}
+
+fetch_remote_sha() {
+  local url="$1" sha
+  sha="$(curl -fsSL --connect-timeout 8 --max-time 20 "$url" 2>/dev/null \
+    | awk 'NF { print $1; exit }' || true)"
+  sha="$(printf '%s' "$sha" | tr 'A-F' 'a-f')"
+  case "$sha" in
+    ''|*[!0-9a-f]*) return 1 ;;
+  esac
+  [ "${#sha}" -eq 64 ] || return 1
+  printf '%s' "$sha"
+}
+
+download_script_with_failover() {
+  local url="$1" dest="$2" expected="${3:-}" label="${4:-安装脚本}"
+  local speed src_label src_url
+  SOURCE_LIST=""
+  if [ "$NO_MIRROR" -eq 0 ] && \
+     test_sources "$url" "正在测试${label}下载源速度（自动选择最快源）..."; then
+    while IFS=$'\t' read -r speed src_label src_url; do
+      [ -n "$src_url" ] || continue
+      mgr_log "使用下载源：$src_label"
+      rm -f "$dest"
+      if curl -fsSL --retry 1 --connect-timeout 15 --speed-time 60 --speed-limit 512 \
+        "$src_url" -o "$dest" 2>/dev/null; then
+        if [ -z "$expected" ] || tar_sha_matches "$dest" "$expected"; then
+          return 0
+        fi
+        mgr_log "下载源 $src_label 的${label}校验不通过，切换下一个源。"
+      else
+        mgr_log "下载源 $src_label 下载失败，切换下一个源。"
+      fi
+    done <<< "$SOURCE_LIST"
+  fi
+  mgr_log "使用下载源：GitHub 直连"
+  rm -f "$dest"
+  if curl -fsSL --retry 2 --connect-timeout 15 --speed-time 60 --speed-limit 512 \
+    "$url" -o "$dest" 2>/dev/null; then
+    if [ -n "$expected" ] && ! tar_sha_matches "$dest" "$expected"; then
+      mgr_log "GitHub 直连的${label}校验不通过。"
+      return 1
+    fi
+    return 0
+  fi
+  return 1
 }
 
 wait_for_panel() {
@@ -505,13 +552,18 @@ write_config_file() {
 }
 
 install_manager_command() {
-  local src="${BASH_SOURCE[0]:-}" tmp
+  local src="${BASH_SOURCE[0]:-}" tmp expected=""
   tmp="$(mktemp "${TMPDIR:-/tmp}/ztzt-manager.XXXXXX.sh")"
   if [ -n "$src" ] && [ -f "$src" ] && [ -r "$src" ] && head -n 1 "$src" 2>/dev/null | grep -q '^#!'; then
     cp -- "$src" "$tmp" || { rm -f "$tmp"; return 1; }
   else
-    if ! curl -fsSL --retry 3 --connect-timeout 15 \
-      "${RELEASE_BASE_URL}/install-ztzt.sh" -o "$tmp"; then
+    expected="$(fetch_remote_sha "${RELEASE_BASE_URL}/install-ztzt.sh.sha256" || true)"
+    if ! download_script_with_failover \
+      "${RELEASE_BASE_URL}/install-ztzt.sh" "$tmp" "$expected" "管理脚本"; then
+      rm -f "$tmp"
+      return 1
+    fi
+    if [ ! -s "$tmp" ] || ! head -n 1 "$tmp" | grep -q '^#!' || ! bash -n "$tmp" 2>/dev/null; then
       rm -f "$tmp"
       return 1
     fi
@@ -528,9 +580,10 @@ install_manager_command() {
 run_external_installer() {
   local target="$1"
   shift
-  local url
+  local url sha_url
   if [ "$target" = "latest" ]; then
     url="${LATEST_DOWNLOAD_URL}/install-ztzt.sh"
+    sha_url="${LATEST_DOWNLOAD_URL}/install-ztzt.sh.sha256"
   else
     case "$target" in
       V*|[0-9]*) ;;
@@ -540,13 +593,22 @@ run_external_installer() {
       *[!A-Za-z0-9._-]*) die "无效的版本号：$target" ;;
     esac
     url="${GITHUB_BASE}/releases/download/${target}/install-ztzt.sh"
+    sha_url="${GITHUB_BASE}/releases/download/${target}/install-ztzt.sh.sha256"
   fi
   TARGET_INSTALLER_TMP="$(mktemp "${TMPDIR:-/tmp}/ztzt-installer.XXXXXX.sh")"
-  mgr_log "正在获取 ${target} 版安装脚本..."
-  if ! curl -fsSL --retry 3 --connect-timeout 15 "$url" -o "$TARGET_INSTALLER_TMP"; then
+  local expected=""
+  expected="$(fetch_remote_sha "$sha_url" || true)"
+  mgr_log "正在获取 ${target} 版安装脚本（自动选择最快下载源）..."
+  if [ -z "$expected" ]; then
+    mgr_log "未取得该版本的 SHA-256，下载后仍会检查脚本语法。"
+  fi
+  if ! download_script_with_failover "$url" "$TARGET_INSTALLER_TMP" "$expected" "安装脚本"; then
     die "无法获取 ${target} 版安装脚本，请检查网络或版本号"
   fi
-  [ -s "$TARGET_INSTALLER_TMP" ] || die "下载的安装脚本为空"
+  if [ ! -s "$TARGET_INSTALLER_TMP" ] || ! head -n 1 "$TARGET_INSTALLER_TMP" | grep -q '^#!' || \
+     ! bash -n "$TARGET_INSTALLER_TMP" 2>/dev/null; then
+    die "下载的安装脚本无效或已损坏"
+  fi
   bash "$TARGET_INSTALLER_TMP" "$@"
 }
 
